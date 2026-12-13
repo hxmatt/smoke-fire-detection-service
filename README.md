@@ -101,6 +101,8 @@ A prebuilt image is published to the repository's GitHub Container Registry, rea
 docker pull ghcr.io/hxmatt/smoke-fire-detection-service:latest
 ```
 
+`latest` follows `main`. Every build is also tagged `sha-<commit>`, so a deployment can pin an exact build instead.
+
 The weights are bundled into the image, so it runs with no download and no mount:
 
 ```bash
@@ -308,13 +310,13 @@ nothing from the notebook or training workflows.
 Torch comes from the `cpu` extra, since the service runs inference on CPU and the CUDA build would only add weight it never uses. The image also pulls in `libgl1` and `libglib2.0-0`, the 
 system libraries OpenCV loads at import time (OpenCV arrives indirectly through ultralytics).
 
-A GitHub Actions workflow publishes the image to the repository's container registry (see [Publishing the image](#publishing-the-image)). The build copies the trained weights into the image at `/weights`, where `WEIGHTS_DIR` points, so the container runs with no mount or download. The weights stay versioned as release assets; changing them means a rebuild, which the next workflow run does.
+A GitHub Actions workflow publishes the image to the repository's container registry (see [Publishing the image](#publishing-the-image)). The build copies the trained weights into the image at `/weights`, where `WEIGHTS_DIR` points, so the container runs with no mount or download. The weights stay versioned as release assets; the workflow pins the release it bundles (`WEIGHTS_TAG`), so changing them means bumping that value.
 
 #### Publishing the image
 
-`.github/workflows/cd.yml` builds and pushes the image on every push to `main` (PR merges included), and on demand from the Actions tab. It pulls the weights from the latest release, builds, and pushes to GHCR. The workflow signs in with the built-in `GITHUB_TOKEN` (`packages: write`), so there is nothing to set up.
+`.github/workflows/cd.yml` runs once CI has passed on a push to `main` (PR merges included), and on demand from the Actions tab. It builds the commit CI tested with the weights of the pinned release, starts the container and calls `/models`, which loads all three models, and pushes only if that succeeds. Each image is tagged `latest` and `sha-<commit>`, and records the commit and the weights release as labels. The workflow signs in with the built-in `GITHUB_TOKEN` (`packages: write`), so there is nothing to set up.
 
-Publishing by hand runs the same steps. First authenticate to GHCR with a personal access token that has the `write:packages` scope:
+Publishing by hand builds and pushes the same way, without the CI gate and the smoke test. First authenticate to GHCR with a personal access token that has the `write:packages` scope:
 
 ```bash
 docker login ghcr.io

@@ -1,29 +1,62 @@
 name: CD
 
-# Build the image (release weights are bundled in) and push it to GHCR.
+# Build the image (release weights are bundled in), check that it starts, and
+# push it to GHCR. Runs once CI has passed on a push to main, or by hand.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
 jobs:
   publish:
+    # Publish only from main, and only when CI on that push succeeded.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: read # read the weight assets off the release
       packages: write # push the image to GHCR
+    env:
+      IMAGE: ghcr.io/hxmatt/smoke-fire-detection-service
+      # Release whose weights are bundled.
+      WEIGHTS_TAG: v1.0.0
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commit CI tested, not whatever main points to now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Fetch model weights from the latest release
+      - name: Fetch the model weights
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download --dir weights --pattern '*.pt'
+        run: gh release download "$WEIGHTS_TAG" --dir weights --pattern '*.pt'
 
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-      - name: Build and push the image
+      - name: Build the image
         run: |
-          docker build --platform linux/amd64 -t ghcr.io/hxmatt/smoke-fire-detection-service:latest .
-          docker push ghcr.io/hxmatt/smoke-fire-detection-service:latest
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "io.github.hxmatt.weights-release=$WEIGHTS_TAG" \
+            -t "$IMAGE:latest" -t "$IMAGE:sha-$(git rev-parse --short HEAD)" .
+
+      - name: Smoke test
+        # GET /models loads all three models, so it also checks the weights.
+        run: |
+          docker run -d --name smoke -p 8000:8000 "$IMAGE:latest"
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 60 http://localhost:8000/models; then
+              exit 0
+            fi
+            sleep 4
+          done
+          docker logs smoke
+          exit 1
+
+      - name: Push the image
+        # Both tags: latest and sha-<commit>.
+        run: docker push --all-tags "$IMAGE"
