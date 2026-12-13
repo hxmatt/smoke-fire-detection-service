@@ -17,7 +17,7 @@ WORKDIR /app
 
 # service deps + CPU torch from the lockfile
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project --no-default-groups --group service --extra cpu
+RUN uv sync --frozen --compile-bytecode --no-install-project --no-default-groups --group service --extra cpu
 
 COPY src ./src
 
