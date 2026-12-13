@@ -310,6 +310,8 @@ nothing from the notebook or training workflows.
 Torch comes from the `cpu` extra, since the service runs inference on CPU and the CUDA build would only add weight it never uses. The image also pulls in `libgl1` and `libglib2.0-0`, the 
 system libraries OpenCV loads at import time (OpenCV arrives indirectly through ultralytics).
 
+The service runs as an unprivileged user with a fixed UID (10001), and uvicorn starts directly from the virtual environment. The code, the environment and the weights are read-only for that user.
+
 A GitHub Actions workflow publishes the image to the repository's container registry (see [Publishing the image](#publishing-the-image)). The build copies the trained weights into the image at `/weights`, where `WEIGHTS_DIR` points, so the container runs with no mount or download. The weights stay versioned as release assets; the workflow pins the release it bundles (`WEIGHTS_TAG`), so changing them means bumping that value.
 
 #### Publishing the image
