@@ -9,8 +9,19 @@
 A containerized service that detects smoke and fire in images, with a notebook comparing the three models behind it. The repository has two parts: a FastAPI service that serves any of the 
 models on request, and an analysis notebook that characterizes the dataset and evaluates the models on the test set.
 
+## Quick start
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/hxmatt/smoke-fire-detection-service:latest
+```
+
+Then open `http://localhost:8000` and upload an image. The model weights are bundled in the image, so there is nothing else to download.
+
+The prebuilt image is `linux/amd64` only. On ARM machines, Apple Silicon included, [build the image yourself](#manually-build-the-image) to run it natively.
+
 ## Contents
 
+- [Quick start](#quick-start)
 - [Overview](#overview)
 - [Repository layout](#repository-layout)
 - [How it works](#how-it-works)
@@ -78,13 +89,13 @@ The UI is a plain static page (hand-written HTML, CSS, and JS) served by the sam
 
 ## Running the service
 
-The service runs from the container image, which now ships with the model weights bundled in: pull the prebuilt image and run it, with nothing else to fetch or mount. You can also build the image yourself, which needs the weights on disk first.
+The service runs from the container image, which ships with the model weights bundled in: pull the prebuilt image and run it, with nothing else to fetch or mount. You can also build the image yourself, which needs the weights on disk first.
 
 The commands below use `docker`; Podman works the same.
 
 ### Pull the prebuilt image
 
-A prebuilt image is published to the repository's GitHub Container Registry, ready to run as-is. The package is private, so pulling needs read access to the repository or package, with Docker logged in to GHCR (`docker login ghcr.io`):
+A prebuilt image is published to the repository's GitHub Container Registry, ready to run as-is. The package is public, so pulling needs no login:
 
 ```bash
 docker pull ghcr.io/hxmatt/smoke-fire-detection-service:latest
@@ -104,14 +115,22 @@ The API is then served at `http://localhost:8000`, with the upload UI at `/`. Bu
 
 Building the image yourself needs the three `.pt` weight files on disk first; the prebuilt image above already contains them. They live outside git, published as assets on the repository's [latest GitHub release](https://github.com/hxmatt/smoke-fire-detection-service/releases/latest), so they can change without touching the source.
 
-The repository is private, so fetching the assets needs an authenticated [GitHub CLI](https://cli.github.com). Run `gh auth login` once, then pull the three `.pt` files into a local `weights/` directory (same on macOS, Linux, and 
-Windows):
+The repository is public, so the assets download without authentication:
+
+```bash
+mkdir -p weights
+for f in yolo11n_best.pt rtdetr_best.pt fasterrcnn_best.pt; do
+  curl -fL -o "weights/$f" "https://github.com/hxmatt/smoke-fire-detection-service/releases/latest/download/$f"
+done
+```
+
+With the [GitHub CLI](https://cli.github.com) installed and logged in, one command does the same:
 
 ```bash
 gh release download --repo hxmatt/smoke-fire-detection-service --dir weights --pattern '*.pt'
 ```
 
-The guide just below is meant for local building and testing. If, however, you want to prepare an image to be published, refer to [its relative section](#publishing-the-image).
+The guide just below is meant for local building and testing. If, however, you want to prepare an image to be published, see [Publishing the image](#publishing-the-image).
 
 #### Build the image
 
